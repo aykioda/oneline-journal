@@ -1,9 +1,10 @@
 import { debounce, ItemView, setIcon, WorkspaceLeaf } from "obsidian";
 import { KEY } from "./dailyNotes";
 import { completionFor, habitsFor, isHabitNote, mergeSaved, percentDone, readHabitRadar } from "./habits";
-import { Day, Filter, filterDays, onThisDay, Slot, SLOTS, splitTags, toSingleLine } from "./lines";
+import { Day, Filter, filterDays, onThisDay, Slot, SLOTS, songLabel, splitTags, toSingleLine } from "./lines";
 import type OneLinePlugin from "./main";
 import { moment } from "./moment";
+import { parseMusicLink, Song } from "./music";
 import { animate, fadeIn, flash, fold, pop, slideIn, unfold } from "./motion";
 
 export const VIEW_TYPE = "one-line-a-day";
@@ -13,6 +14,8 @@ export const SLOT_UI: Record<Slot, { icon: string; label: string; prompt: string
 	morning: { icon: "sun", label: "Morning", prompt: "One line for this morning" },
 	evening: { icon: "moon", label: "Evening", prompt: "One line for this evening" },
 };
+
+export const MUSIC_PROMPT = "Paste a YouTube Music, Spotify or Apple Music link";
 
 const MODES: [Filter["mode"], string][] = [
 	["all", "All"],
@@ -39,6 +42,7 @@ export class TimelineView extends ItemView {
 	private expanded = new Set<string>();
 	private shown = new Map<string, Day>();
 	private shownRate: { date: string; percent: number } | null = null;
+	private musicEl!: HTMLElement;
 	private habitsEl!: HTMLElement;
 	private saved: Record<Slot, string> = { morning: "", evening: "" };
 	private inputs!: Record<Slot, HTMLInputElement>;
@@ -101,6 +105,7 @@ export class TimelineView extends ItemView {
 
 	refresh() {
 		this.syncComposer();
+		this.renderMusic();
 		this.renderHabits();
 		this.renderMemories();
 		if (!this.editing) {
@@ -116,7 +121,9 @@ export class TimelineView extends ItemView {
 				const day = days.find((d) => d.date === row.dataset.date);
 				const before = this.shown.get(row.dataset.date ?? "");
 				if (!day) continue;
-				if (day.morning !== (before?.morning ?? "") || day.evening !== (before?.evening ?? "")) flash(row);
+				const changed =
+					SLOTS.some((slot) => day[slot] !== (before?.[slot] ?? "")) || day.music?.url !== before?.music?.url;
+				if (changed) flash(row);
 				const star = row.find(".old-star");
 				if (day.highlight && !before?.highlight && star) pop(star);
 			}
@@ -148,6 +155,7 @@ export class TimelineView extends ItemView {
 			});
 			this.inputs[slot] = input;
 		}
+		this.musicEl = el.createDiv({ cls: "old-field old-music" });
 		this.habitsEl = el.createDiv();
 	}
 
@@ -201,9 +209,10 @@ export class TimelineView extends ItemView {
 		this.followsToday = date === today;
 		this.saved = this.stored();
 		for (const slot of SLOTS) this.inputs[slot].value = this.saved[slot];
+		this.renderMusic(true);
 		this.refresh();
 		if (direction) {
-			for (const el of [this.dateEl, this.habitsEl, ...SLOTS.map((slot) => this.inputs[slot])]) slideIn(el, direction * 12);
+			for (const el of [this.dateEl, this.musicEl, this.habitsEl, ...SLOTS.map((slot) => this.inputs[slot])]) slideIn(el, direction * 12);
 		}
 	}
 
@@ -239,6 +248,56 @@ export class TimelineView extends ItemView {
 			this.saved[slot] = stored[slot];
 			input.value = stored[slot];
 		}
+	}
+
+	private renderMusic(discardText = false) {
+		const typing = this.musicEl.find("input") as HTMLInputElement | null;
+		if (typing && !discardText && (typing.value || typing === typing.ownerDocument.activeElement)) return;
+
+		this.musicEl.empty();
+		setIcon(this.musicEl.createSpan({ cls: "old-icon", attr: { "aria-label": "Song of the day" } }), "music");
+		const date = this.date;
+		const song = this.plugin.store.get(date)?.music;
+		if (song) {
+			this.songLink(this.musicEl, song);
+			this.iconButton(this.musicEl, "x", "Remove song", () =>
+				this.plugin.attempt(() => this.plugin.store.setMusic(date, null))
+			);
+			return;
+		}
+
+		const input = this.musicEl.createEl("input", {
+			type: "text",
+			placeholder: MUSIC_PROMPT,
+			attr: { "aria-label": "Song of the day" },
+		});
+		const save = async () => {
+			const text = input.value.trim();
+			if (!text) return;
+			input.value = "";
+			input.blur();
+			if (!(await this.plugin.saveMusic(date, text)) && input.isConnected && !input.value) input.value = text;
+		};
+		input.addEventListener("paste", () => window.setTimeout(() => parseMusicLink(input.value) && save()));
+		input.addEventListener("blur", save);
+		input.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && !e.isComposing) save();
+		});
+	}
+
+	private songLink(parent: HTMLElement, song: Song) {
+		parent.createEl("a", {
+			cls: "old-song",
+			text: songLabel(song),
+			href: song.url,
+			attr: { target: "_blank", rel: "noopener", "aria-label": `Open in ${song.service}` },
+		});
+	}
+
+	private renderSong(parent: HTMLElement, song: Song) {
+		const line = parent.createDiv({ cls: "old-line old-music" });
+		setIcon(line.createSpan({ cls: "old-icon", attr: { "aria-label": "Song of the day" } }), "music");
+		this.songLink(line, song);
 	}
 
 	private renderHabits() {
@@ -337,6 +396,7 @@ export class TimelineView extends ItemView {
 			const link = row.createEl("a", { text: years === 1 ? "1 year ago" : `${years} years ago` });
 			link.addEventListener("click", (e) => this.openNote(day, e));
 			for (const slot of SLOTS) if (day[slot]) this.renderLine(row, day, slot, false);
+			if (day.music) this.renderSong(row, day.music);
 		}
 	}
 
@@ -348,7 +408,7 @@ export class TimelineView extends ItemView {
 			const filtered = this.filter.mode !== "all" || this.filter.query.trim();
 			this.listEl.createDiv({
 				cls: "old-empty",
-				text: filtered ? "No lines match." : "Your timeline starts with the first line you write above.",
+				text: filtered ? "Nothing matches." : "Your timeline starts with the first line you write above.",
 			});
 			return;
 		}
@@ -405,7 +465,7 @@ export class TimelineView extends ItemView {
 			if (!day) return cell;
 			for (const slot of SLOTS) cell.toggleClass(`has-${slot}`, !!day[slot]);
 			cell.toggleClass("is-highlight", day.highlight);
-			const lines = SLOTS.map((slot) => day[slot]).filter(Boolean);
+			const lines = [day.morning, day.evening, day.music ? `♪ ${songLabel(day.music)}` : ""].filter(Boolean);
 			cell.setAttr("aria-label", [moment(day.date, KEY).format("ddd, D MMM YYYY"), ...lines].join("\n"));
 			cell.addEventListener("click", () => this.showDay(day.date));
 			return cell;
@@ -439,6 +499,7 @@ export class TimelineView extends ItemView {
 			const hidden = (mode === "morning" || mode === "evening") && mode !== slot;
 			if (day[slot] && !hidden) this.renderLine(lines, day, slot, true);
 		}
+		if (day.music && mode !== "morning" && mode !== "evening") this.renderSong(lines, day.music);
 		if (day.habits !== null && this.expanded.has(day.date)) this.renderHabitList(lines, day.date, day.habits);
 
 		const star = this.iconButton(row, "star", day.highlight ? "Remove highlight" : "Highlight day", () =>

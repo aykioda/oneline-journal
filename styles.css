@@ -7,6 +7,8 @@
 .old-morning { --old-accent: var(--color-orange); }
 .old-evening { --old-accent: var(--color-purple); }
 
+.old-music { --old-accent: var(--color-pink); }
+
 .old-icon {
 	display: inline-flex;
 	flex: none;
@@ -230,3 +232,8 @@
 	.old-view button.old-cell { transition: transform 100ms; }
 	.old-view button.old-cell:hover { transform: scale(1.12); }
 }
+
+.old-song { min-width: 0; overflow-wrap: anywhere; color: var(--text-normal); text-decoration: none; }
+.old-song:hover { color: var(--old-accent); text-decoration: underline; }
+.old-composer .old-music { min-height: var(--input-height); }
+.old-composer .old-song { flex: 1; padding: 0 var(--size-4-2); font-size: var(--font-ui-small); }

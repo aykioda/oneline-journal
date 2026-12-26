@@ -2,8 +2,10 @@ import { Notice, Plugin } from "obsidian";
 import { KEY } from "./dailyNotes";
 import type { Slot } from "./lines";
 import { HabitRecorder } from "./habitRecorder";
-import { LineModal } from "./modal";
+import { LineModal, MusicModal } from "./modal";
 import { moment } from "./moment";
+import { parseMusicLink } from "./music";
+import { MusicTitles } from "./musicTitles";
 import { DEFAULT_SETTINGS, OneLineSettingTab, Settings } from "./settings";
 import { LineStore } from "./store";
 import { TimelineView, VIEW_TYPE } from "./view";
@@ -17,6 +19,7 @@ export default class OneLinePlugin extends Plugin {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
 		this.store = this.addChild(new LineStore(this.app, () => this.settings));
 		this.habits = this.addChild(new HabitRecorder(this));
+		this.addChild(new MusicTitles(this));
 		this.registerView(VIEW_TYPE, (leaf) => new TimelineView(leaf, this));
 		this.addSettingTab(new OneLineSettingTab(this.app, this));
 		this.addRibbonIcon("sun-moon", "One line a day", () => this.openTimeline());
@@ -29,6 +32,7 @@ export default class OneLinePlugin extends Plugin {
 		});
 		this.addCommand({ id: "write-morning", name: "Write morning line", callback: () => this.write("morning") });
 		this.addCommand({ id: "write-evening", name: "Write evening line", callback: () => this.write("evening") });
+		this.addCommand({ id: "add-song", name: "Add song of the day", callback: () => new MusicModal(this).open() });
 	}
 
 	today(): string {
@@ -48,6 +52,14 @@ export default class OneLinePlugin extends Plugin {
 
 	saveLine(date: string, slot: Slot, text: string): Promise<boolean> {
 		return this.attempt(() => this.store.setLine(date, slot, text));
+	}
+
+	saveMusic(date: string, text: string): Promise<boolean> {
+		return this.attempt(async () => {
+			const link = parseMusicLink(text);
+			if (!link) throw new Error("That is not a YouTube Music, Spotify or Apple Music link.");
+			await this.store.setMusic(date, link.url);
+		});
 	}
 
 	async attempt(action: () => Promise<void>): Promise<boolean> {

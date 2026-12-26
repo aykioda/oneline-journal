@@ -1,9 +1,9 @@
 {
 	"id": "one-line-a-day",
 	"name": "One Line a Day",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"minAppVersion": "1.7.2",
-	"description": "Write one line each morning and one each evening, stored in your daily notes and shown as a timeline.",
+	"description": "Write one line each morning and evening and save a song of the day, stored in your daily notes and shown as a timeline.",
 	"author": "",
 	"isDesktopOnly": false
 }

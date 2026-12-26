@@ -1,6 +1,7 @@
 import { App, Component, TAbstractFile, TFile } from "obsidian";
 import { DailyConfig, dateFromPath, getDailyConfig, getOrCreateDailyNote } from "./dailyNotes";
 import { Day, isLineValue, readLine, Slot, toSingleLine } from "./lines";
+import { parseMusicLink } from "./music";
 import type { Settings } from "./settings";
 
 export class LineStore extends Component {
@@ -90,6 +91,28 @@ export class LineStore extends Component {
 		});
 	}
 
+	setMusic(date: string, url: string | null): Promise<void> {
+		const { musicProperty, musicTitleProperty } = this.settings();
+		return this.write(date, !!url, (fm) => {
+			const inUse = fm[musicProperty] != null && !parseMusicLink(fm[musicProperty])
+				? musicProperty
+				: isLineValue(fm[musicTitleProperty]) ? null : musicTitleProperty;
+			if (inUse) throw new Error(`"${inUse}" already holds other data. Choose another property in settings.`);
+			delete fm[musicTitleProperty];
+			if (url) fm[musicProperty] = url;
+			else delete fm[musicProperty];
+		});
+	}
+
+	setMusicTitle(date: string, url: string, title: string): Promise<void> {
+		const { musicProperty, musicTitleProperty } = this.settings();
+		return this.write(date, false, (fm) => {
+			if (parseMusicLink(fm[musicProperty])?.url === url && fm[musicTitleProperty] == null) {
+				fm[musicTitleProperty] = title;
+			}
+		});
+	}
+
 	setHabits(date: string, percent: number, completed: string[], partial: string[]): Promise<void> {
 		const { habitsProperty, completedHabitsProperty, partialHabitsProperty } = this.settings();
 		return this.write(date, true, (fm) => {
@@ -140,6 +163,7 @@ export class LineStore extends Component {
 		const s = this.settings();
 		const habits = fm?.[s.habitsProperty];
 		const list = (key: string) => (Array.isArray(fm?.[key]) && fm[key].length ? fm[key].map(String) : null);
+		const link = parseMusicLink(fm?.[s.musicProperty]);
 		this.days.set(file.path, {
 			date,
 			path: file.path,
@@ -149,6 +173,7 @@ export class LineStore extends Component {
 			habits: typeof habits === "number" ? habits : null,
 			completedHabits: list(s.completedHabitsProperty),
 			partialHabits: list(s.partialHabitsProperty),
+			music: link && { ...link, title: readLine(fm?.[s.musicTitleProperty]) },
 		});
 		return true;
 	}

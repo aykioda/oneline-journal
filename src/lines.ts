@@ -1,3 +1,5 @@
+import type { Song } from "./music";
+
 export type Slot = "morning" | "evening";
 export const SLOTS: Slot[] = ["morning", "evening"];
 
@@ -10,6 +12,7 @@ export interface Day {
 	habits: number | null;
 	completedHabits: string[] | null;
 	partialHabits: string[] | null;
+	music: Song | null;
 }
 
 export interface Filter {
@@ -31,17 +34,21 @@ export function readLine(value: unknown): string {
 
 export function filterDays(days: Day[], { mode, query }: Filter): Day[] {
 	const q = query.trim().toLowerCase();
-	const slots = mode === "morning" || mode === "evening" ? [mode] : SLOTS;
-	return days.filter(
-		(d) =>
-			(mode !== "highlights" || d.highlight) &&
-			slots.some((s) => d[s] && d[s].toLowerCase().includes(q))
-	);
+	const oneSlot = mode === "morning" || mode === "evening" ? mode : null;
+	return days.filter((d) => {
+		if (mode === "highlights" && !d.highlight) return false;
+		const lines = oneSlot ? [d[oneSlot]] : [d.morning, d.evening, d.music && songLabel(d.music)];
+		return lines.some((line) => line && line.toLowerCase().includes(q));
+	});
+}
+
+export function songLabel({ title, service }: Song): string {
+	return title || `${service} link`;
 }
 
 export function onThisDay(days: Day[], date: string): Day[] {
 	return days.filter(
-		(d) => d.date.slice(5) === date.slice(5) && d.date < date && (d.morning || d.evening)
+		(d) => d.date.slice(5) === date.slice(5) && d.date < date && (d.morning || d.evening || d.music)
 	);
 }
 

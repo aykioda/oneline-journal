@@ -1,12 +1,14 @@
 # One Line a Day
 
-An Obsidian plugin for keeping a tiny journal: one line in the morning, one in the evening. Lines live in your daily notes and are shown as a scrollable timeline.
+An Obsidian plugin for keeping a tiny journal: one line in the morning, one in the evening, and a song of the day. Lines live in your daily notes and are shown as a scrollable timeline.
 
 ```yaml
 ---
 morning: Frost on the window, slow coffee #home
 evening: Dinner with old friends
 highlight: true
+music: https://music.apple.com/us/album/better-together/1440857781?i=1440857786
+music-title: Better Together – Jack Johnson
 habit-completion: 83
 completed-habits:
   - Read
@@ -20,6 +22,14 @@ partial-habits:
 - **Timeline** of every day, newest first. Click a line to edit it, a date to open its note, or the star to highlight the day. Switch to months or years to see which days have lines, and click one to jump to it.
 - **On this day** shows your lines from the same date in earlier years.
 - **Filter** by morning, evening, highlights, text or `#tag`.
+
+## Song of the day
+
+Paste a YouTube Music, YouTube, Spotify or Apple Music link into the third field on the timeline page, or use the "Add song of the day" command. The title appears in the timeline and opens the song when clicked.
+
+- The link is saved as `music` and the title as `music-title`. Tracking parts of the link are removed. You can edit the title in the note.
+- To find the title, the plugin sends the link to YouTube, Spotify or Apple. Nothing else is sent. If you are offline, it tries again later, for songs from the last 30 days.
+- Links you type into the `music` property yourself get a title too. If you change a link there, clear `music-title` so the new title can be found.
 
 ## Habit Radar
 
