@@ -1,0 +1,189 @@
+.old-view {
+	max-width: 640px;
+	margin: 0 auto;
+	padding-bottom: var(--size-4-12);
+}
+
+.old-morning { --old-accent: var(--color-orange); }
+.old-evening { --old-accent: var(--color-purple); }
+
+.old-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--old-accent);
+	--icon-size: 16px;
+}
+
+.old-composer {
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	background: var(--background-secondary);
+}
+
+.old-nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: var(--size-4-2);
+}
+
+.old-nav button:disabled { opacity: 0.3; }
+
+.old-view button.old-date {
+	background: none;
+	box-shadow: none;
+	font-weight: var(--font-semibold);
+}
+
+.old-field {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.old-field + .old-field { margin-top: var(--size-4-2); }
+
+.old-field input[type="text"] {
+	flex: 1;
+	min-width: 0;
+}
+
+.old-heading {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+.old-memories {
+	margin-top: var(--size-4-4);
+	padding: var(--size-4-3);
+	border-radius: var(--radius-l);
+	background: var(--background-secondary);
+}
+
+.old-memory { margin-top: var(--size-4-2); }
+.old-memory > a { font-size: var(--font-ui-smaller); }
+
+.old-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-6);
+}
+
+.old-modes { display: flex; gap: var(--size-2-1); }
+
+.old-modes button {
+	background: none;
+	box-shadow: none;
+	color: var(--text-muted);
+}
+
+.old-modes button.is-active {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.old-filters input[type="search"] { flex: 1; min-width: 140px; }
+
+.old-month { padding: var(--size-4-6) 0 var(--size-4-2); }
+
+.old-day {
+	display: grid;
+	grid-template-columns: 40px 1fr auto;
+	gap: var(--size-4-6);
+	align-items: start;
+}
+
+.old-stamp {
+	text-align: center;
+	text-decoration: none;
+	color: var(--text-normal);
+	line-height: 1.2;
+}
+
+.old-num { font-size: var(--font-ui-large); font-weight: var(--font-semibold); }
+.old-weekday { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+
+.old-lines {
+	position: relative;
+	min-height: 48px;
+	padding: 0 0 var(--size-4-4) var(--size-4-6);
+	border-left: 2px solid var(--background-modifier-border);
+}
+
+.old-lines::before {
+	content: "";
+	position: absolute;
+	top: 7px;
+	left: -6px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--background-modifier-border-hover);
+}
+
+.is-highlight .old-lines::before {
+	background: var(--color-yellow);
+	box-shadow: 0 0 0 4px rgba(var(--color-yellow-rgb), 0.25);
+}
+
+.old-line {
+	display: flex;
+	gap: var(--size-4-2);
+	line-height: var(--line-height-normal);
+}
+
+.old-line + .old-line { margin-top: var(--size-2-2); }
+.old-line .old-icon { height: calc(1em * var(--line-height-normal)); align-items: center; }
+.old-text { min-width: 0; overflow-wrap: anywhere; }
+.old-lines .old-text { cursor: text; }
+.old-view input.old-edit { flex: 1; min-width: 0; }
+
+.old-star { opacity: 0; }
+.old-day:hover .old-star, .old-star:focus-visible, .is-highlight .old-star, .is-mobile .old-star { opacity: 1; }
+.is-highlight .old-star svg { color: var(--color-yellow); fill: currentColor; }
+
+.old-empty { padding: var(--size-4-8) 0; text-align: center; color: var(--text-muted); }
+.old-sentinel { height: 1px; }
+
+.old-months {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+	gap: var(--size-4-6);
+	padding-top: var(--size-4-6);
+}
+
+.old-calendar {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 3px;
+	margin-top: var(--size-4-2);
+}
+
+.old-strip {
+	display: grid;
+	grid-template-columns: 32px repeat(31, minmax(0, 1fr));
+	gap: 2px;
+	align-items: center;
+	margin-bottom: 2px;
+}
+
+.old-view .old-cell {
+	--old-am: var(--background-modifier-border);
+	--old-pm: var(--background-modifier-border);
+	width: 100%;
+	height: auto;
+	min-width: 0;
+	aspect-ratio: 1;
+	padding: 0;
+	border-radius: 3px;
+	box-shadow: none;
+	background: linear-gradient(var(--old-am) 50%, var(--old-pm) 50%);
+}
+
+.old-view .old-cell.has-morning { --old-am: var(--color-orange); }
+.old-view .old-cell.has-evening { --old-pm: var(--color-purple); }
+.old-view .old-cell.is-highlight { outline: 2px solid var(--color-yellow); }
+.old-view button.old-cell { cursor: pointer; }

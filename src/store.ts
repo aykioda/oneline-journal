@@ -1,0 +1,125 @@
+import { App, Component, TAbstractFile, TFile } from "obsidian";
+import { DailyConfig, dateFromPath, getDailyConfig, getOrCreateDailyNote } from "./dailyNotes";
+import { Day, isLineValue, readLine, Slot, toSingleLine } from "./lines";
+import type { Settings } from "./settings";
+
+export class LineStore extends Component {
+	private days = new Map<string, Day>();
+	private configKey = "";
+	private config!: DailyConfig;
+	private listeners = new Set<() => void>();
+	private queue: Promise<unknown> = Promise.resolve();
+
+	constructor(private app: App, private settings: () => Settings) {
+		super();
+	}
+
+	onload() {
+		const { vault, metadataCache, workspace } = this.app;
+		workspace.onLayoutReady(() => this.rebuild());
+		const first = metadataCache.on("resolved", () => {
+			metadataCache.offref(first);
+			this.rebuild();
+		});
+		this.registerEvent(first);
+		this.registerEvent(metadataCache.on("changed", (file) => this.update(file)));
+		this.registerEvent(vault.on("delete", (file) => this.remove(file.path)));
+		this.registerEvent(
+			vault.on("rename", (file: TAbstractFile, oldPath: string) => {
+				this.days.delete(oldPath);
+				if (file instanceof TFile) this.update(file);
+			})
+		);
+	}
+
+	subscribe(listener: () => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	all(): Day[] {
+		this.syncConfig();
+		return [...this.days.values()].sort((a, b) => b.date.localeCompare(a.date));
+	}
+
+	get(date: string): Day | undefined {
+		this.syncConfig();
+		for (const day of this.days.values()) if (day.date === date) return day;
+	}
+
+	rebuild() {
+		this.configKey = "";
+		this.syncConfig();
+		this.notify();
+	}
+
+	setLine(date: string, slot: Slot, text: string): Promise<void> {
+		const line = toSingleLine(text);
+		const key = this.settings()[`${slot}Property`];
+		return this.write(date, !!line, (fm) => {
+			if (!isLineValue(fm[key])) {
+				throw new Error(`"${key}" already holds other data. Choose another property in settings.`);
+			}
+			if (line) fm[key] = line;
+			else delete fm[key];
+		});
+	}
+
+	setHighlight(date: string, on: boolean): Promise<void> {
+		const key = this.settings().highlightProperty;
+		return this.write(date, on, (fm) => {
+			if (on) fm[key] = true;
+			else delete fm[key];
+		});
+	}
+
+	private write(date: string, create: boolean, change: (fm: any) => void): Promise<void> {
+		const run = this.queue.then(async () => {
+			const path = this.get(date)?.path;
+			const known = path ? this.app.vault.getAbstractFileByPath(path) : null;
+			if (!(known instanceof TFile) && !create) return;
+			const file = known instanceof TFile ? known : await getOrCreateDailyNote(this.app, date);
+			await this.app.fileManager.processFrontMatter(file, change);
+		});
+		this.queue = run.catch(() => {});
+		return run;
+	}
+
+	private syncConfig() {
+		const config = getDailyConfig(this.app);
+		const key = JSON.stringify(config);
+		if (key === this.configKey) return;
+		this.config = config;
+		this.configKey = key;
+		this.days.clear();
+		for (const file of this.app.vault.getMarkdownFiles()) this.index(file);
+	}
+
+	private index(file: TFile) {
+		const date = dateFromPath(file.path, this.config);
+		if (!date) return false;
+		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		const s = this.settings();
+		this.days.set(file.path, {
+			date,
+			path: file.path,
+			morning: readLine(fm?.[s.morningProperty]),
+			evening: readLine(fm?.[s.eveningProperty]),
+			highlight: fm?.[s.highlightProperty] === true,
+		});
+		return true;
+	}
+
+	private update(file: TFile) {
+		this.syncConfig();
+		if (this.index(file)) this.notify();
+	}
+
+	private remove(path: string) {
+		if (this.days.delete(path)) this.notify();
+	}
+
+	private notify() {
+		this.listeners.forEach((listener) => listener());
+	}
+}

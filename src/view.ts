@@ -1,0 +1,373 @@
+import { ItemView, setIcon, WorkspaceLeaf } from "obsidian";
+import { KEY } from "./dailyNotes";
+import { Day, Filter, filterDays, onThisDay, Slot, SLOTS, splitTags, toSingleLine } from "./lines";
+import type OneLinePlugin from "./main";
+import { moment } from "./moment";
+
+export const VIEW_TYPE = "one-line-a-day";
+const PAGE = 60;
+
+export const SLOT_UI: Record<Slot, { icon: string; label: string; prompt: string }> = {
+	morning: { icon: "sun", label: "Morning", prompt: "One line for this morning" },
+	evening: { icon: "moon", label: "Evening", prompt: "One line for this evening" },
+};
+
+const MODES: [Filter["mode"], string][] = [
+	["all", "All"],
+	["morning", "Morning"],
+	["evening", "Evening"],
+	["highlights", "Highlights"],
+];
+
+type Zoom = "days" | "months" | "years";
+const ZOOMS: [Zoom, string][] = [
+	["days", "Days"],
+	["months", "Months"],
+	["years", "Years"],
+];
+
+export class TimelineView extends ItemView {
+	private date = "";
+	private followsToday = true;
+	private filter: Filter = { mode: "all", query: "" };
+	private zoom: Zoom = "days";
+	private zoomEl!: HTMLElement;
+	private limit = PAGE;
+	private editing = false;
+	private saved: Record<Slot, string> = { morning: "", evening: "" };
+	private inputs!: Record<Slot, HTMLInputElement>;
+	private dateEl!: HTMLElement;
+	private nextEl!: HTMLButtonElement;
+	private memoriesEl!: HTMLElement;
+	private searchEl!: HTMLInputElement;
+	private listEl!: HTMLElement;
+	private observer?: IntersectionObserver;
+
+	constructor(leaf: WorkspaceLeaf, private plugin: OneLinePlugin) {
+		super(leaf);
+	}
+
+	getViewType() {
+		return VIEW_TYPE;
+	}
+
+	getDisplayText() {
+		return "One line a day";
+	}
+
+	getIcon() {
+		return "sun-moon";
+	}
+
+	async onOpen() {
+		this.date = this.plugin.today();
+		this.contentEl.empty();
+		const root = this.contentEl.createDiv({ cls: "old-view" });
+		this.buildComposer(root);
+		this.memoriesEl = root.createDiv();
+		this.buildFilters(root);
+		this.listEl = root.createDiv({ cls: "old-timeline" });
+
+		this.register(this.plugin.store.subscribe(() => this.refresh()));
+		this.registerInterval(window.setInterval(() => this.rollOver(), 60_000));
+		this.registerDomEvent(document, "visibilitychange", () => {
+			if (document.hidden) this.flush();
+			else this.rollOver();
+		});
+		this.refresh();
+	}
+
+	async onClose() {
+		this.observer?.disconnect();
+		await this.flush();
+	}
+
+	refresh() {
+		this.syncComposer();
+		this.renderMemories();
+		if (!this.editing) this.renderTimeline();
+	}
+
+	private buildComposer(root: HTMLElement) {
+		const el = root.createDiv({ cls: "old-composer" });
+		const nav = el.createDiv({ cls: "old-nav" });
+		this.iconButton(nav, "chevron-left", "Previous day", () => this.moveTo(-1));
+		this.dateEl = nav.createEl("button", { cls: "old-date", attr: { "aria-label": "Back to today" } });
+		this.dateEl.addEventListener("click", () => this.setDate(this.plugin.today()));
+		this.nextEl = this.iconButton(nav, "chevron-right", "Next day", () => this.moveTo(1));
+
+		this.inputs = {} as Record<Slot, HTMLInputElement>;
+		for (const slot of SLOTS) {
+			const { icon, label, prompt } = SLOT_UI[slot];
+			const row = el.createDiv({ cls: `old-field old-${slot}` });
+			setIcon(row.createSpan({ cls: "old-icon" }), icon);
+			const input = row.createEl("input", {
+				type: "text",
+				placeholder: prompt,
+				attr: { "aria-label": label },
+			});
+			input.addEventListener("blur", () => this.flush());
+			input.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" && !e.isComposing) input.blur();
+			});
+			this.inputs[slot] = input;
+		}
+	}
+
+	private buildFilters(root: HTMLElement) {
+		const el = root.createDiv({ cls: "old-filters" });
+		this.tabs(el, MODES, (mode) => this.setFilter({ mode }));
+		this.zoomEl = this.tabs(el, ZOOMS, (zoom) => {
+			this.zoom = zoom;
+			this.limit = PAGE;
+			this.renderTimeline();
+		});
+		this.searchEl = el.createEl("input", { type: "search", placeholder: "Search or #tag" });
+		this.searchEl.addEventListener("input", () => this.setFilter({ query: this.searchEl.value }));
+	}
+
+	private tabs<T extends string>(parent: HTMLElement, options: [T, string][], onPick: (value: T) => void) {
+		const el = parent.createDiv({ cls: "old-modes" });
+		options.forEach(([value, label], i) => {
+			const button = el.createEl("button", { text: label });
+			button.toggleClass("is-active", i === 0);
+			button.addEventListener("click", () => {
+				el.findAll("button").forEach((b) => b.toggleClass("is-active", b === button));
+				onPick(value);
+			});
+		});
+		return el;
+	}
+
+	private setFilter(change: Partial<Filter>) {
+		Object.assign(this.filter, change);
+		this.limit = PAGE;
+		this.renderTimeline();
+	}
+
+	private rollOver() {
+		if (this.followsToday && this.date !== this.plugin.today()) this.setDate(this.plugin.today());
+	}
+
+	private moveTo(days: number) {
+		this.setDate(moment(this.date, KEY).add(days, "day").format(KEY));
+	}
+
+	private setDate(date: string) {
+		const today = this.plugin.today();
+		if (date > today) return;
+		this.flush();
+		this.date = date;
+		this.followsToday = date === today;
+		this.saved = this.stored();
+		for (const slot of SLOTS) this.inputs[slot].value = this.saved[slot];
+		this.refresh();
+	}
+
+	private stored(): Record<Slot, string> {
+		const day = this.plugin.store.get(this.date);
+		return { morning: day?.morning ?? "", evening: day?.evening ?? "" };
+	}
+
+	private async flush() {
+		const date = this.date;
+		await Promise.all(
+			SLOTS.map(async (slot) => {
+				const text = toSingleLine(this.inputs[slot].value);
+				const before = this.saved[slot];
+				if (text === before) return;
+				this.saved[slot] = text;
+				const ok = await this.plugin.saveLine(date, slot, text);
+				if (!ok && this.date === date) this.saved[slot] = before;
+			})
+		);
+	}
+
+	private syncComposer() {
+		const today = this.plugin.today();
+		const day = moment(this.date, KEY);
+		this.dateEl.setText(this.date === today ? `Today, ${day.format("D MMMM")}` : day.format("ddd, D MMMM YYYY"));
+		this.nextEl.disabled = this.date >= today;
+		const stored = this.stored();
+		for (const slot of SLOTS) {
+			const input = this.inputs[slot];
+			const dirty = toSingleLine(input.value) !== this.saved[slot];
+			if (dirty || input === input.ownerDocument.activeElement) continue;
+			this.saved[slot] = stored[slot];
+			input.value = stored[slot];
+		}
+	}
+
+	private renderMemories() {
+		this.memoriesEl.empty();
+		const days = onThisDay(this.plugin.store.all(), this.date);
+		if (!days.length) return;
+		const el = this.memoriesEl.createDiv({ cls: "old-memories" });
+		el.createDiv({ cls: "old-heading", text: "On this day" });
+		for (const day of days) {
+			const years = Number(this.date.slice(0, 4)) - Number(day.date.slice(0, 4));
+			const row = el.createDiv({ cls: "old-memory" });
+			const link = row.createEl("a", { text: years === 1 ? "1 year ago" : `${years} years ago` });
+			link.addEventListener("click", (e) => this.openNote(day, e));
+			for (const slot of SLOTS) if (day[slot]) this.renderLine(row, day, slot, false);
+		}
+	}
+
+	private renderTimeline() {
+		this.observer?.disconnect();
+		this.listEl.empty();
+		const days = filterDays(this.plugin.store.all(), this.filter);
+		if (!days.length) {
+			const filtered = this.filter.mode !== "all" || this.filter.query.trim();
+			this.listEl.createDiv({
+				cls: "old-empty",
+				text: filtered ? "No lines match." : "Your timeline starts with the first line you write above.",
+			});
+			return;
+		}
+		if (this.zoom !== "days") {
+			this.renderOverview(days, this.zoom);
+			return;
+		}
+		let month = "";
+		for (const day of days.slice(0, this.limit)) {
+			if (day.date.slice(0, 7) !== month) {
+				month = day.date.slice(0, 7);
+				this.listEl.createDiv({ cls: "old-heading old-month", text: moment(day.date, KEY).format("MMMM YYYY") });
+			}
+			this.renderDay(day);
+		}
+		if (days.length > this.limit) {
+			const sentinel = this.listEl.createDiv({ cls: "old-sentinel" });
+			this.observer = new IntersectionObserver((entries) => {
+				if (this.editing || !entries.some((e) => e.isIntersecting)) return;
+				this.limit += PAGE;
+				this.renderTimeline();
+			});
+			this.observer.observe(sentinel);
+		}
+	}
+
+	private renderOverview(days: Day[], zoom: "months" | "years") {
+		const byDate = new Map(days.map((d) => [d.date, d]));
+		const months = [...new Set(days.map((d) => d.date.slice(0, 7)))];
+		if (zoom === "months") {
+			const grid = this.listEl.createDiv({ cls: "old-months" });
+			for (const month of months) {
+				const el = grid.createDiv();
+				el.createDiv({ cls: "old-heading", text: moment(month, "YYYY-MM").format("MMMM YYYY") });
+				const cells = this.renderCells(el.createDiv({ cls: "old-calendar" }), month, byDate);
+				cells[0].style.gridColumnStart = String(moment(month, "YYYY-MM").weekday() + 1);
+			}
+			return;
+		}
+		for (const year of new Set(months.map((m) => m.slice(0, 4)))) {
+			this.listEl.createDiv({ cls: "old-heading old-month", text: year });
+			for (const month of months.filter((m) => m.startsWith(year)).reverse()) {
+				const row = this.listEl.createDiv({ cls: "old-strip" });
+				row.createSpan({ cls: "old-weekday", text: moment(month, "YYYY-MM").format("MMM") });
+				this.renderCells(row, month, byDate);
+			}
+		}
+	}
+
+	private renderCells(parent: HTMLElement, month: string, byDate: Map<string, Day>) {
+		return Array.from({ length: moment(month, "YYYY-MM").daysInMonth() }, (_, i) => {
+			const day = byDate.get(`${month}-${String(i + 1).padStart(2, "0")}`);
+			const cell = parent.createEl(day ? "button" : "div", { cls: "old-cell" });
+			if (!day) return cell;
+			for (const slot of SLOTS) cell.toggleClass(`has-${slot}`, !!day[slot]);
+			cell.toggleClass("is-highlight", day.highlight);
+			const lines = SLOTS.map((slot) => day[slot]).filter(Boolean);
+			cell.setAttr("aria-label", [moment(day.date, KEY).format("ddd, D MMM YYYY"), ...lines].join("\n"));
+			cell.addEventListener("click", () => this.showDay(day.date));
+			return cell;
+		});
+	}
+
+	private showDay(date: string) {
+		const index = filterDays(this.plugin.store.all(), this.filter).findIndex((d) => d.date === date);
+		this.zoom = "days";
+		this.zoomEl.findAll("button").forEach((b, i) => b.toggleClass("is-active", i === 0));
+		this.limit = Math.max(PAGE, index + PAGE / 2);
+		this.renderTimeline();
+		this.listEl.find(`[data-date="${date}"]`)?.scrollIntoView({ block: "center" });
+	}
+
+	private renderDay(day: Day) {
+		const row = this.listEl.createDiv({ cls: "old-day", attr: { "data-date": day.date } });
+		row.toggleClass("is-highlight", day.highlight);
+		const date = moment(day.date, KEY);
+		const stamp = row.createEl("a", { cls: "old-stamp", attr: { "aria-label": "Open daily note" } });
+		stamp.createDiv({ cls: "old-num", text: date.format("D") });
+		stamp.createDiv({ cls: "old-weekday", text: date.format("ddd") });
+		stamp.addEventListener("click", (e) => this.openNote(day, e));
+
+		const lines = row.createDiv({ cls: "old-lines" });
+		const { mode } = this.filter;
+		for (const slot of SLOTS) {
+			const hidden = (mode === "morning" || mode === "evening") && mode !== slot;
+			if (day[slot] && !hidden) this.renderLine(lines, day, slot, true);
+		}
+
+		const star = this.iconButton(row, "star", day.highlight ? "Remove highlight" : "Highlight day", () =>
+			this.plugin.attempt(() => this.plugin.store.setHighlight(day.date, !day.highlight))
+		);
+		star.addClass("old-star");
+	}
+
+	private renderLine(parent: HTMLElement, day: Day, slot: Slot, editable: boolean) {
+		const line = parent.createDiv({ cls: `old-line old-${slot}` });
+		setIcon(line.createSpan({ cls: "old-icon", attr: { "aria-label": SLOT_UI[slot].label } }), SLOT_UI[slot].icon);
+		const text = line.createSpan({ cls: "old-text" });
+		for (const part of splitTags(day[slot])) {
+			if (!part.tag) {
+				text.appendText(part.text);
+				continue;
+			}
+			const tag = text.createEl("a", { cls: "tag", text: part.text });
+			tag.addEventListener("click", (e) => {
+				e.stopPropagation();
+				this.searchEl.value = part.text;
+				this.setFilter({ query: part.text });
+			});
+		}
+		if (editable) text.addEventListener("click", () => this.edit(line, text, day, slot));
+	}
+
+	private edit(line: HTMLElement, text: HTMLElement, day: Day, slot: Slot) {
+		this.editing = true;
+		const input = createEl("input", { type: "text", cls: "old-edit" });
+		input.value = day[slot];
+		text.replaceWith(input);
+		input.focus();
+
+		let done = false;
+		const finish = async (save: boolean) => {
+			if (done) return;
+			done = true;
+			const value = toSingleLine(input.value);
+			if (save && value !== day[slot]) await this.plugin.saveLine(day.date, slot, value);
+			this.editing = false;
+			this.renderTimeline();
+		};
+		input.addEventListener("blur", () => finish(true));
+		input.addEventListener("keydown", (e) => {
+			if (e.isComposing) return;
+			if (e.key === "Enter") finish(true);
+			if (e.key === "Escape") finish(false);
+		});
+	}
+
+	private openNote(day: Day, event: MouseEvent) {
+		event.preventDefault();
+		this.app.workspace.openLinkText(day.path, "", event.ctrlKey || event.metaKey);
+	}
+
+	private iconButton(parent: HTMLElement, icon: string, label: string, onClick: () => void) {
+		const button = parent.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
+		setIcon(button, icon);
+		button.addEventListener("click", onClick);
+		return button;
+	}
+}
