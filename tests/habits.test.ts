@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { completionFor, datesToRecord, habitsFor, parseBreaks } from "../src/habits";
+import { completionFor, datesToRecord, habitsFor, mergeSaved, parseBreaks } from "../src/habits";
 
 const none = parseBreaks("", []);
 const done = { bitmapEpoch: "2026-03-02", completionBitmap: "8080" };
@@ -27,9 +27,19 @@ test.each([
 test("lists each scheduled habit", () => {
 	const habits = [{ ...done, title: "Read", icon: "📖" }, { title: "Run" }, { title: "Off", target: [2] }];
 	expect(habitsFor(habits, "2026-03-02", none)).toEqual([
-		{ label: "📖 Read", done: true },
-		{ label: "Run", done: false },
+		{ name: "Read", icon: "📖", done: true },
+		{ name: "Run", icon: "", done: false },
 	]);
+});
+
+test("saved names win over Habit Radar", () => {
+	const current = [{ name: "Read", icon: "📖", done: false }, { name: "Run", icon: "", done: true }];
+	expect(mergeSaved(["Read", "Gone"], current)).toEqual([
+		{ name: "Read", icon: "📖", done: true },
+		{ name: "Gone", icon: "", done: true },
+		{ name: "Run", icon: "", done: false },
+	]);
+	expect(mergeSaved(null, current)).toBe(current);
 });
 
 test("respects target weekdays", () => {

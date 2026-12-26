@@ -90,14 +90,20 @@ export class LineStore extends Component {
 		});
 	}
 
-	setHabits(date: string, percent: number): Promise<void> {
-		const key = this.settings().habitsProperty;
+	setHabits(date: string, percent: number, completed: string[]): Promise<void> {
+		const { habitsProperty: key, completedHabitsProperty: listKey } = this.settings();
 		return this.write(date, true, (fm) => {
 			const current = fm[key];
 			if (current != null && typeof current !== "number") {
 				throw new Error(`"${key}" already holds other data. Choose another habit property in settings.`);
 			}
-			if (current == null || percent > current) fm[key] = percent;
+			const list = fm[listKey];
+			if (list != null && !Array.isArray(list)) {
+				throw new Error(`"${listKey}" already holds other data. Choose another completed habits property in settings.`);
+			}
+			const raised = current == null || percent > current;
+			if (raised) fm[key] = percent;
+			if (completed.length && (raised || (percent === current && !list?.length))) fm[listKey] = completed;
 		});
 	}
 
@@ -129,6 +135,7 @@ export class LineStore extends Component {
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		const s = this.settings();
 		const habits = fm?.[s.habitsProperty];
+		const completed = fm?.[s.completedHabitsProperty];
 		this.days.set(file.path, {
 			date,
 			path: file.path,
@@ -136,6 +143,7 @@ export class LineStore extends Component {
 			evening: readLine(fm?.[s.eveningProperty]),
 			highlight: fm?.[s.highlightProperty] === true,
 			habits: typeof habits === "number" ? habits : null,
+			completedHabits: Array.isArray(completed) && completed.length ? completed.map(String) : null,
 		});
 		return true;
 	}

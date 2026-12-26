@@ -14,7 +14,8 @@ export interface Completion {
 }
 
 export interface HabitStatus {
-	label: string;
+	name: string;
+	icon: string;
 	done: boolean;
 }
 
@@ -72,7 +73,21 @@ function isCompleted(fm: Frontmatter, date: string): boolean {
 export function habitsFor(habits: Frontmatter[], date: string, breaks: Breaks): HabitStatus[] {
 	return habits
 		.filter((fm) => isScheduled(fm, date, breaks))
-		.map((fm) => ({ label: [fm.icon, fm.title].filter(Boolean).join(" "), done: isCompleted(fm, date) }));
+		.map((fm) => ({ name: String(fm.title), icon: String(fm.icon ?? ""), done: isCompleted(fm, date) }));
+}
+
+// The names saved in the note decide what was done; Habit Radar adds icons and missed habits.
+export function mergeSaved(saved: string[] | null, current: HabitStatus[]): HabitStatus[] {
+	if (!saved) return current;
+	const icons = new Map(current.map((habit) => [habit.name, habit.icon]));
+	return [
+		...saved.map((name) => ({ name, icon: icons.get(name) ?? "", done: true })),
+		...current.filter((habit) => !saved.includes(habit.name)).map((habit) => ({ ...habit, done: false })),
+	];
+}
+
+export function percentDone(habits: HabitStatus[]): number {
+	return habits.length ? Math.round((habits.filter((habit) => habit.done).length / habits.length) * 100) : 0;
 }
 
 export function completionFor(habits: Frontmatter[], date: string, breaks: Breaks): Completion {
@@ -81,7 +96,7 @@ export function completionFor(habits: Frontmatter[], date: string, breaks: Break
 	return {
 		scheduled: due.length,
 		completed,
-		percent: due.length ? Math.round((completed / due.length) * 100) : 0,
+		percent: percentDone(due),
 	};
 }
 

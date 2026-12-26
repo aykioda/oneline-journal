@@ -218,3 +218,14 @@
 .old-view .old-cell.has-evening { --old-pm: var(--color-purple); }
 .old-view .old-cell.is-highlight { outline: 2px solid var(--color-yellow); }
 .old-view button.old-cell { cursor: pointer; }
+
+.old-bar { height: 4px; margin: var(--size-2-2) 4px 0; border-radius: 2px; background: var(--background-modifier-border); overflow: hidden; }
+.old-bar > div { height: 100%; border-radius: inherit; background: var(--color-green); }
+
+@media (prefers-reduced-motion: no-preference) {
+	.old-lines::before { transition: background 200ms, box-shadow 200ms; }
+	.old-star { transition: opacity 120ms; }
+	.old-modes button { transition: background 120ms, color 120ms; }
+	.old-view button.old-cell { transition: transform 100ms; }
+	.old-view button.old-cell:hover { transform: scale(1.12); }
+}
