@@ -106,7 +106,36 @@
 .old-num { font-size: var(--font-ui-large); font-weight: var(--font-semibold); }
 .old-weekday { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 
-.old-habits { font-size: var(--font-ui-smaller); color: var(--color-green); padding-bottom: var(--size-4-2); }
+.old-side { display: flex; flex-direction: column; align-items: center; }
+
+.old-view button.old-habits {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	height: auto;
+	padding: 2px 4px;
+	background: none;
+	box-shadow: none;
+	color: var(--color-green);
+	font-size: var(--font-ui-smaller);
+}
+
+.old-view button.old-habits:hover { background: var(--background-modifier-hover); }
+.old-chevron { display: inline-flex; --icon-size: 12px; }
+.old-today-habits { margin-top: var(--size-4-2); }
+.old-view .old-today-habits button.old-habits { font-size: var(--font-ui-small); }
+
+.old-habit-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-2-2) var(--size-4-4);
+	padding: var(--size-4-2) 4px 0;
+	font-size: var(--font-ui-small);
+}
+
+.old-habit { display: inline-flex; align-items: center; gap: var(--size-2-2); color: var(--text-muted); --old-accent: var(--text-faint); }
+.old-habit.is-done { color: var(--text-normal); --old-accent: var(--color-green); }
+.old-note { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 .old-lines {
 	position: relative;

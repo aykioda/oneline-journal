@@ -13,6 +13,16 @@ export interface Completion {
 	percent: number;
 }
 
+export interface HabitStatus {
+	label: string;
+	done: boolean;
+}
+
+export interface HabitRadar {
+	habits: Frontmatter[];
+	breaks: Breaks;
+}
+
 type Frontmatter = Record<string, any>;
 
 const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -59,9 +69,15 @@ function isCompleted(fm: Frontmatter, date: string): boolean {
 	return ((byte >> (7 - (index % 8))) & 1) === 1;
 }
 
+export function habitsFor(habits: Frontmatter[], date: string, breaks: Breaks): HabitStatus[] {
+	return habits
+		.filter((fm) => isScheduled(fm, date, breaks))
+		.map((fm) => ({ label: [fm.icon, fm.title].filter(Boolean).join(" "), done: isCompleted(fm, date) }));
+}
+
 export function completionFor(habits: Frontmatter[], date: string, breaks: Breaks): Completion {
-	const due = habits.filter((fm) => isScheduled(fm, date, breaks));
-	const completed = due.filter((fm) => isCompleted(fm, date)).length;
+	const due = habitsFor(habits, date, breaks);
+	const completed = due.filter((habit) => habit.done).length;
 	return {
 		scheduled: due.length,
 		completed,
@@ -79,17 +95,29 @@ export function datesToRecord(today: string, recordedThrough: string, limit = 30
 	return dates;
 }
 
-export function readHabitRadar(app: App): { habits: Frontmatter[]; breaks: Breaks } | null {
-	const radar = (app as any).plugins?.plugins?.["habit-radar"];
-	const folder = String(radar?.settings?.habitFolder ?? "").trim().replace(/^\/+|\/+$/g, "");
+const getRadar = (app: App) => (app as any).plugins?.plugins?.["habit-radar"];
+
+function habitFolder(app: App): string {
+	return String(getRadar(app)?.settings?.habitFolder ?? "").trim().replace(/^\/+|\/+$/g, "");
+}
+
+export function isHabitNote(app: App, path: string): boolean {
+	const folder = habitFolder(app);
+	return !!folder && path.startsWith(`${folder}/`);
+}
+
+export function readHabitRadar(app: App): HabitRadar | null {
+	const radar = getRadar(app);
+	const folder = habitFolder(app);
 	if (!folder) return null;
-	const caches = app.vault
+	const files = app.vault
 		.getMarkdownFiles()
 		.filter((file) => file.path.startsWith(`${folder}/`))
-		.map((file) => app.metadataCache.getFileCache(file));
+		.sort((a, b) => a.basename.localeCompare(b.basename));
+	const caches = files.map((file) => app.metadataCache.getFileCache(file));
 	if (!caches.length || caches.includes(null)) return null;
 	return {
-		habits: caches.map((cache) => cache?.frontmatter ?? {}),
+		habits: caches.map((cache, i) => ({ title: files[i].basename, ...cache?.frontmatter })),
 		breaks: parseBreaks(radar.settings.termBreakRanges, radar.runState?.termBreakDates),
 	};
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { completionFor, datesToRecord, parseBreaks } from "../src/habits";
+import { completionFor, datesToRecord, habitsFor, parseBreaks } from "../src/habits";
 
 const none = parseBreaks("", []);
 const done = { bitmapEpoch: "2026-03-02", completionBitmap: "8080" };
@@ -22,6 +22,14 @@ test.each([
 ])("respects sub-habit days %j", (sub, monday, saturday) => {
 	expect(completionFor([{ subHabits: [sub] }], "2026-03-02", none).scheduled).toBe(monday);
 	expect(completionFor([{ subHabits: [sub] }], "2026-03-07", none).scheduled).toBe(saturday);
+});
+
+test("lists each scheduled habit", () => {
+	const habits = [{ ...done, title: "Read", icon: "📖" }, { title: "Run" }, { title: "Off", target: [2] }];
+	expect(habitsFor(habits, "2026-03-02", none)).toEqual([
+		{ label: "📖 Read", done: true },
+		{ label: "Run", done: false },
+	]);
 });
 
 test("respects target weekdays", () => {
