@@ -10,6 +10,7 @@ export interface Breaks {
 export interface Completion {
 	scheduled: number;
 	completed: number;
+	partial: number;
 	percent: number;
 }
 
@@ -17,7 +18,11 @@ export interface HabitStatus {
 	name: string;
 	icon: string;
 	done: boolean;
+	parts?: Parts;
 }
+
+export type Parts = [done: number, total: number];
+export type Partials = Record<string, Record<string, Parts>>;
 
 export interface HabitRadar {
 	habits: Frontmatter[];
@@ -47,18 +52,18 @@ function parseDays(value: unknown): number[] {
 	return days.length ? days : EVERY_DAY;
 }
 
-function isScheduled(fm: Frontmatter, date: string, breaks: Breaks): boolean {
+function countDue(fm: Frontmatter, date: string, breaks: Breaks): number {
 	const weekday = moment(date, KEY).day();
 	const target = fm.target == null ? EVERY_DAY : [fm.target].flat().map(Number);
-	if (!target.includes(weekday)) return false;
+	if (!target.includes(weekday)) return 0;
 
 	const onBreak = breaks.dates.has(date) || breaks.ranges.some(([from, to]) => date >= from && date <= to);
 	const inactive = onBreak ? "term" : "break";
 	const subHabits: unknown[] = Array.isArray(fm.subHabits) && fm.subHabits.length ? fm.subHabits : [""];
-	return subHabits.some((item: any) => {
+	return subHabits.filter((item: any) => {
 		const days = typeof item === "string" ? item.match(/\[(weekdays|weekends)]\s*$/i)?.[1] : item?.days;
 		return parseDays(days).includes(weekday) && item?.mode !== inactive;
-	});
+	}).length;
 }
 
 // Habit Radar stores completed dates as a hex bitmap, one bit per day from bitmapEpoch.
@@ -70,32 +75,68 @@ function isCompleted(fm: Frontmatter, date: string): boolean {
 	return ((byte >> (7 - (index % 8))) & 1) === 1;
 }
 
-export function habitsFor(habits: Frontmatter[], date: string, breaks: Breaks): HabitStatus[] {
-	return habits
-		.filter((fm) => isScheduled(fm, date, breaks))
-		.map((fm) => ({ name: String(fm.title), icon: String(fm.icon ?? ""), done: isCompleted(fm, date) }));
+export function habitsFor(habits: Frontmatter[], date: string, breaks: Breaks, partials: Partials = {}): HabitStatus[] {
+	return habits.flatMap((fm) => {
+		const total = countDue(fm, date, breaks);
+		if (!total) return [];
+		const name = String(fm.title);
+		// Habit Radar leaves slotsDoneToday out when it is empty, for example after an undo.
+		const parts: Parts | undefined =
+			fm.timesTodayDate === date ? [fm.slotsDoneToday?.length ?? 0, total] : partials[date]?.[name];
+		const done = isCompleted(fm, date) || (!!parts && parts[0] >= parts[1]);
+		const status: HabitStatus = { name, icon: String(fm.icon ?? ""), done };
+		if (!done && parts?.[0]) status.parts = parts;
+		return [status];
+	});
 }
 
-// The names saved in the note decide what was done; Habit Radar adds icons and missed habits.
-export function mergeSaved(saved: string[] | null, current: HabitStatus[]): HabitStatus[] {
-	if (!saved) return current;
+// Habit Radar clears sub-habit check-ins after midnight, so unfinished progress is kept here until it is recorded.
+export function updatePartials(partials: Partials, habits: Frontmatter[], breaks: Breaks, oldest: string): Partials {
+	const next: Partials = {};
+	for (const [date, day] of Object.entries(partials)) if (date >= oldest) next[date] = { ...day };
+	for (const fm of habits) {
+		const date = fm.timesTodayDate;
+		if (typeof date !== "string" || date < oldest) continue;
+		const [status] = habitsFor([fm], date, breaks);
+		if (status?.parts) (next[date] ??= {})[status.name] = status.parts;
+		else delete next[date]?.[String(fm.title)];
+	}
+	return next;
+}
+
+export const formatPartial = ({ name, parts }: HabitStatus) => `${name} ${parts?.join("/")}`;
+
+function parsePartial(text: string): HabitStatus | null {
+	const m = text.match(/^(.+) (\d+)\/(\d+)$/);
+	return m && { name: m[1], icon: "", done: false, parts: [Number(m[2]), Number(m[3])] };
+}
+
+// The lists saved in the note decide what was done; Habit Radar adds icons and missed habits.
+export function mergeSaved(completed: string[] | null, partial: string[] | null, current: HabitStatus[]): HabitStatus[] {
+	if (!completed && !partial) return current;
 	const icons = new Map(current.map((habit) => [habit.name, habit.icon]));
+	const saved: HabitStatus[] = [
+		...(completed ?? []).map((name) => ({ name, icon: "", done: true })),
+		...(partial ?? []).map(parsePartial).filter((habit): habit is HabitStatus => !!habit),
+	];
+	const names = new Set(saved.map((habit) => habit.name));
 	return [
-		...saved.map((name) => ({ name, icon: icons.get(name) ?? "", done: true })),
-		...current.filter((habit) => !saved.includes(habit.name)).map((habit) => ({ ...habit, done: false })),
+		...saved.map((habit) => ({ ...habit, icon: icons.get(habit.name) ?? "" })),
+		...current.filter((habit) => !names.has(habit.name)).map(({ name, icon }) => ({ name, icon, done: false })),
 	];
 }
 
 export function percentDone(habits: HabitStatus[]): number {
-	return habits.length ? Math.round((habits.filter((habit) => habit.done).length / habits.length) * 100) : 0;
+	const credit = habits.reduce((sum, { done, parts }) => sum + (done ? 1 : parts ? parts[0] / parts[1] : 0), 0);
+	return habits.length ? Math.round((credit / habits.length) * 100) : 0;
 }
 
-export function completionFor(habits: Frontmatter[], date: string, breaks: Breaks): Completion {
-	const due = habitsFor(habits, date, breaks);
-	const completed = due.filter((habit) => habit.done).length;
+export function completionFor(habits: Frontmatter[], date: string, breaks: Breaks, partials?: Partials): Completion {
+	const due = habitsFor(habits, date, breaks, partials);
 	return {
 		scheduled: due.length,
-		completed,
+		completed: due.filter((habit) => habit.done).length,
+		partial: due.filter((habit) => habit.parts).length,
 		percent: percentDone(due),
 	};
 }

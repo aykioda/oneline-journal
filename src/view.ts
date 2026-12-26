@@ -247,10 +247,10 @@ export class TimelineView extends ItemView {
 		let count = "";
 		if (this.date === moment().format(KEY)) {
 			const radar = readHabitRadar(this.app);
-			const today = radar && completionFor(radar.habits, this.date, radar.breaks);
+			const today = radar && completionFor(radar.habits, this.date, radar.breaks, this.plugin.settings.partials);
 			if (today?.scheduled) {
 				percent = today.percent;
-				count = ` (${today.completed} of ${today.scheduled})`;
+				count = ` (${today.completed} of ${today.scheduled}${today.partial ? `, ${today.partial} partly` : ""})`;
 			}
 		}
 		if (percent === null) return;
@@ -295,21 +295,29 @@ export class TimelineView extends ItemView {
 		const note = (text: string) => el.createDiv({ cls: "old-note", text });
 		const radar = readHabitRadar(this.app);
 		const isToday = date === moment().format(KEY);
-		const saved = isToday ? null : this.plugin.store.get(date)?.completedHabits ?? null;
-		if (!radar && !saved) {
+		const day = isToday ? undefined : this.plugin.store.get(date);
+		const completed = day?.completedHabits ?? null;
+		const partial = day?.partialHabits ?? null;
+		if (!radar && !completed && !partial) {
 			note("Turn on Habit Radar to see each habit.");
 			return;
 		}
-		const habits = mergeSaved(saved, radar ? habitsFor(radar.habits, date, radar.breaks) : []);
-		if (percent > 0 && !habits.some((habit) => habit.done)) {
+		const habits = mergeSaved(
+			completed,
+			partial,
+			radar ? habitsFor(radar.habits, date, radar.breaks, this.plugin.settings.partials) : []
+		);
+		if (percent > 0 && !habits.some((habit) => habit.done || habit.parts)) {
 			note("Habit Radar no longer has the details for this day.");
 			return;
 		}
-		for (const { name, icon, done } of habits) {
-			const item = el.createDiv({ cls: "old-habit", attr: { "aria-label": done ? "Completed" : "Not completed" } });
+		for (const { name, icon, done, parts } of habits) {
+			const label = done ? "Completed" : parts ? "Partly completed" : "Not completed";
+			const item = el.createDiv({ cls: "old-habit", attr: { "aria-label": label } });
+			item.toggleClass("is-partial", !!parts);
 			item.toggleClass("is-done", done);
-			setIcon(item.createSpan({ cls: "old-icon" }), done ? "circle-check" : "circle");
-			item.createSpan({ text: [icon, name].filter(Boolean).join(" ") });
+			setIcon(item.createSpan({ cls: "old-icon" }), done ? "circle-check" : parts ? "contrast" : "circle");
+			item.createSpan({ text: [icon, name, parts?.join("/")].filter(Boolean).join(" ") });
 		}
 		if (!radar) note("Turn on Habit Radar to see the habits you missed.");
 		else if (percentDone(habits) !== percent) {

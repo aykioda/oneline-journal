@@ -9,6 +9,7 @@ export interface Day {
 	highlight: boolean;
 	habits: number | null;
 	completedHabits: string[] | null;
+	partialHabits: string[] | null;
 }
 
 export interface Filter {

@@ -7,10 +7,12 @@ An Obsidian plugin for keeping a tiny journal: one line in the morning, one in t
 morning: Frost on the window, slow coffee #home
 evening: Dinner with old friends
 highlight: true
-habit-completion: 80
+habit-completion: 83
 completed-habits:
   - Read
-  - Run
+  - Write
+partial-habits:
+  - Run 1/2
 ---
 ```
 
@@ -21,14 +23,17 @@ completed-habits:
 
 ## Habit Radar
 
-If [Habit Radar](https://github.com/aykioda/habit-radar) is enabled, each day's completion rate (habits completed out of habits scheduled) is saved to that day's note as `habit-completion`, and the habits you completed as `completed-habits`, once the day is over. It matches the "Daily completion" ring on the Habit Radar dashboard.
+If [Habit Radar](https://github.com/aykioda/habit-radar) is enabled, each day's completion rate is saved to that day's note as `habit-completion` once the day is over, with the habits you finished in `completed-habits` and the ones you started in `partial-habits`.
 
-The timeline page shows today's live rate at the top and the saved rate beside each day. Click a rate to see each habit. Completed habits come from the note, so they stay even after Habit Radar drops them (it keeps about four months). Missed habits are worked out from your current Habit Radar schedule.
+Every scheduled habit counts equally, and a partly completed habit earns the share of its sub-habits you checked in. Two finished habits and one at 1/2 make 83%. Habit Radar's own "Daily completion" ring counts finished habits only, so it can be lower.
+
+The timeline page shows today's live rate at the top and the saved rate beside each day. Click a rate to see each habit. Completed and partly completed habits come from the note, so they stay even after Habit Radar drops them (it keeps about four months). Missed habits are worked out from your current Habit Radar schedule.
 
 - Days that already have a rate but no list are filled in, as long as Habit Radar still has the same result for them.
+- Habit Radar clears sub-habit check-ins after midnight, so the plugin keeps them as you go. Partial check-ins made on another device count only if they sync here before Habit Radar clears them.
 - If Obsidian was closed at midnight, missed days are filled in the next time it opens, up to 30 days back.
 - Yesterday's rate can still go up during today, in case check-ins sync late from another device.
-- Days without scheduled habits are skipped. A missing daily note is created only if you completed at least one habit.
+- Days without scheduled habits are skipped. A missing daily note is created only if you checked in at least one habit.
 
 ## Daily notes
 
