@@ -8,6 +8,8 @@ export class LineStore extends Component {
 	private configKey = "";
 	private config!: DailyConfig;
 	private listeners = new Set<() => void>();
+	private readyListeners = new Set<() => void>();
+	ready = false;
 	private queue: Promise<unknown> = Promise.resolve();
 
 	constructor(private app: App, private settings: () => Settings) {
@@ -16,10 +18,14 @@ export class LineStore extends Component {
 
 	onload() {
 		const { vault, metadataCache, workspace } = this.app;
-		workspace.onLayoutReady(() => this.rebuild());
+		workspace.onLayoutReady(() => {
+			this.rebuild();
+			if ((metadataCache as any).initialized) this.markReady();
+		});
 		const first = metadataCache.on("resolved", () => {
 			metadataCache.offref(first);
 			this.rebuild();
+			this.markReady();
 		});
 		this.registerEvent(first);
 		this.registerEvent(metadataCache.on("changed", (file) => this.update(file)));
@@ -35,6 +41,17 @@ export class LineStore extends Component {
 	subscribe(listener: () => void): () => void {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
+	}
+
+	onReady(listener: () => void): () => void {
+		this.readyListeners.add(listener);
+		return () => this.readyListeners.delete(listener);
+	}
+
+	private markReady() {
+		if (this.ready) return;
+		this.ready = true;
+		this.readyListeners.forEach((listener) => listener());
 	}
 
 	all(): Day[] {
@@ -73,6 +90,17 @@ export class LineStore extends Component {
 		});
 	}
 
+	setHabits(date: string, percent: number): Promise<void> {
+		const key = this.settings().habitsProperty;
+		return this.write(date, true, (fm) => {
+			const current = fm[key];
+			if (current != null && typeof current !== "number") {
+				throw new Error(`"${key}" already holds other data. Choose another habit property in settings.`);
+			}
+			if (current == null || percent > current) fm[key] = percent;
+		});
+	}
+
 	private write(date: string, create: boolean, change: (fm: any) => void): Promise<void> {
 		const run = this.queue.then(async () => {
 			const path = this.get(date)?.path;
@@ -100,12 +128,14 @@ export class LineStore extends Component {
 		if (!date) return false;
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		const s = this.settings();
+		const habits = fm?.[s.habitsProperty];
 		this.days.set(file.path, {
 			date,
 			path: file.path,
 			morning: readLine(fm?.[s.morningProperty]),
 			evening: readLine(fm?.[s.eveningProperty]),
 			highlight: fm?.[s.highlightProperty] === true,
+			habits: typeof habits === "number" ? habits : null,
 		});
 		return true;
 	}

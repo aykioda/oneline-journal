@@ -7,6 +7,7 @@ export interface Day {
 	morning: string;
 	evening: string;
 	highlight: boolean;
+	habits: number | null;
 }
 
 export interface Filter {

@@ -5,6 +5,9 @@ export interface Settings {
 	morningProperty: string;
 	eveningProperty: string;
 	highlightProperty: string;
+	habitsProperty: string;
+	recordHabits: boolean;
+	habitsRecordedThrough: string;
 	eveningStart: number;
 	dayStart: number;
 }
@@ -13,11 +16,14 @@ export const DEFAULT_SETTINGS: Settings = {
 	morningProperty: "morning",
 	eveningProperty: "evening",
 	highlightProperty: "highlight",
+	habitsProperty: "habit-completion",
+	recordHabits: true,
+	habitsRecordedThrough: "",
 	eveningStart: 15,
 	dayStart: 0,
 };
 
-type PropertyKey = "morningProperty" | "eveningProperty" | "highlightProperty";
+type PropertyKey = "morningProperty" | "eveningProperty" | "highlightProperty" | "habitsProperty";
 
 export class OneLineSettingTab extends PluginSettingTab {
 	constructor(app: App, private plugin: OneLinePlugin) {
@@ -35,6 +41,16 @@ export class OneLineSettingTab extends PluginSettingTab {
 		this.property("Highlight property", "highlightProperty");
 		this.hour("Evening starts at", "From this hour, quick entry opens the evening line.", "eveningStart", 12, 23);
 		this.hour("Day starts at", "Before this hour, lines count towards the previous day.", "dayStart", 0, 6);
+		new Setting(containerEl)
+			.setName("Record habit completion")
+			.setDesc("After each day ends, saves the share of that day's Habit Radar habits you completed, as a percentage.")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.recordHabits).onChange(async (value) => {
+					this.plugin.settings.recordHabits = value;
+					await this.plugin.saveSettings();
+				})
+			);
+		this.property("Habit completion property", "habitsProperty");
 	}
 
 	private property(name: string, key: PropertyKey) {
@@ -46,7 +62,7 @@ export class OneLineSettingTab extends PluginSettingTab {
 				text.inputEl.addEventListener("change", async () => {
 					const value = text.getValue().trim() || DEFAULT_SETTINGS[key];
 					const next: Settings = { ...this.plugin.settings, [key]: value };
-					const names = [next.morningProperty, next.eveningProperty, next.highlightProperty];
+					const names = [next.morningProperty, next.eveningProperty, next.highlightProperty, next.habitsProperty];
 					if (new Set(names).size === names.length) {
 						this.plugin.settings[key] = value;
 						await this.plugin.saveSettings();

@@ -301,6 +301,9 @@ export class TimelineView extends ItemView {
 		const stamp = row.createEl("a", { cls: "old-stamp", attr: { "aria-label": "Open daily note" } });
 		stamp.createDiv({ cls: "old-num", text: date.format("D") });
 		stamp.createDiv({ cls: "old-weekday", text: date.format("ddd") });
+		if (day.habits !== null) {
+			stamp.createDiv({ cls: "old-habits", text: `${day.habits}%`, attr: { "aria-label": "Habits completed" } });
+		}
 		stamp.addEventListener("click", (e) => this.openNote(day, e));
 
 		const lines = row.createDiv({ cls: "old-lines" });

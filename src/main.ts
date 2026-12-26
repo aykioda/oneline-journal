@@ -1,6 +1,7 @@
 import { Notice, Plugin } from "obsidian";
 import { KEY } from "./dailyNotes";
 import type { Slot } from "./lines";
+import { HabitRecorder } from "./habitRecorder";
 import { LineModal } from "./modal";
 import { moment } from "./moment";
 import { DEFAULT_SETTINGS, OneLineSettingTab, Settings } from "./settings";
@@ -10,10 +11,12 @@ import { TimelineView, VIEW_TYPE } from "./view";
 export default class OneLinePlugin extends Plugin {
 	settings!: Settings;
 	store!: LineStore;
+	private habits!: HabitRecorder;
 
 	async onload() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
 		this.store = this.addChild(new LineStore(this.app, () => this.settings));
+		this.habits = this.addChild(new HabitRecorder(this));
 		this.registerView(VIEW_TYPE, (leaf) => new TimelineView(leaf, this));
 		this.addSettingTab(new OneLineSettingTab(this.app, this));
 		this.addRibbonIcon("sun-moon", "One line a day", () => this.openTimeline());
@@ -35,6 +38,7 @@ export default class OneLinePlugin extends Plugin {
 	async saveSettings() {
 		await this.saveData(this.settings);
 		this.store.rebuild();
+		await this.habits.retry();
 	}
 
 	saveLine(date: string, slot: Slot, text: string): Promise<boolean> {

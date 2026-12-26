@@ -3,7 +3,7 @@ import { dateFromPath, fillTemplate, pathForDate } from "../src/dailyNotes";
 import { Day, filterDays, isLineValue, onThisDay, readLine, splitTags, toSingleLine } from "../src/lines";
 
 const day = (date: string, morning = "", evening = "", highlight = false): Day => ({
-	date, path: `${date}.md`, morning, evening, highlight,
+	date, path: `${date}.md`, morning, evening, highlight, habits: null,
 });
 
 test.each([

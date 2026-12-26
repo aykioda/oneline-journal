@@ -106,6 +106,8 @@
 .old-num { font-size: var(--font-ui-large); font-weight: var(--font-semibold); }
 .old-weekday { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 
+.old-habits { font-size: var(--font-ui-smaller); color: var(--color-green); padding-bottom: var(--size-4-2); }
+
 .old-lines {
 	position: relative;
 	min-height: 48px;
