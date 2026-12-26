@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
+import type { Partials } from "./habits";
 import type OneLinePlugin from "./main";
 
 export interface Settings {
@@ -6,8 +7,11 @@ export interface Settings {
 	eveningProperty: string;
 	highlightProperty: string;
 	habitsProperty: string;
+	completedHabitsProperty: string;
+	partialHabitsProperty: string;
 	recordHabits: boolean;
 	habitsRecordedThrough: string;
+	partials: Partials;
 	eveningStart: number;
 	dayStart: number;
 }
@@ -17,13 +21,16 @@ export const DEFAULT_SETTINGS: Settings = {
 	eveningProperty: "evening",
 	highlightProperty: "highlight",
 	habitsProperty: "habit-completion",
+	completedHabitsProperty: "completed-habits",
+	partialHabitsProperty: "partial-habits",
 	recordHabits: true,
 	habitsRecordedThrough: "",
+	partials: {},
 	eveningStart: 15,
 	dayStart: 0,
 };
 
-type PropertyKey = "morningProperty" | "eveningProperty" | "highlightProperty" | "habitsProperty";
+type PropertyKey = "morningProperty" | "eveningProperty" | "highlightProperty" | "habitsProperty" | "completedHabitsProperty" | "partialHabitsProperty";
 
 export class OneLineSettingTab extends PluginSettingTab {
 	constructor(app: App, private plugin: OneLinePlugin) {
@@ -43,7 +50,7 @@ export class OneLineSettingTab extends PluginSettingTab {
 		this.hour("Day starts at", "Before this hour, lines count towards the previous day.", "dayStart", 0, 6);
 		new Setting(containerEl)
 			.setName("Record habit completion")
-			.setDesc("After each day ends, saves the share of that day's Habit Radar habits you completed, as a percentage.")
+			.setDesc("After each day ends, saves that day's Habit Radar completion rate and the habits you completed or partly completed.")
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.recordHabits).onChange(async (value) => {
 					this.plugin.settings.recordHabits = value;
@@ -51,6 +58,8 @@ export class OneLineSettingTab extends PluginSettingTab {
 				})
 			);
 		this.property("Habit completion property", "habitsProperty");
+		this.property("Completed habits property", "completedHabitsProperty");
+		this.property("Partial habits property", "partialHabitsProperty");
 	}
 
 	private property(name: string, key: PropertyKey) {
@@ -62,7 +71,14 @@ export class OneLineSettingTab extends PluginSettingTab {
 				text.inputEl.addEventListener("change", async () => {
 					const value = text.getValue().trim() || DEFAULT_SETTINGS[key];
 					const next: Settings = { ...this.plugin.settings, [key]: value };
-					const names = [next.morningProperty, next.eveningProperty, next.highlightProperty, next.habitsProperty];
+					const names = [
+						next.morningProperty,
+						next.eveningProperty,
+						next.highlightProperty,
+						next.habitsProperty,
+						next.completedHabitsProperty,
+						next.partialHabitsProperty,
+					];
 					if (new Set(names).size === names.length) {
 						this.plugin.settings[key] = value;
 						await this.plugin.saveSettings();

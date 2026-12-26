@@ -1,8 +1,10 @@
-import { ItemView, setIcon, WorkspaceLeaf } from "obsidian";
+import { debounce, ItemView, setIcon, WorkspaceLeaf } from "obsidian";
 import { KEY } from "./dailyNotes";
+import { completionFor, habitsFor, isHabitNote, mergeSaved, percentDone, readHabitRadar } from "./habits";
 import { Day, Filter, filterDays, onThisDay, Slot, SLOTS, splitTags, toSingleLine } from "./lines";
 import type OneLinePlugin from "./main";
 import { moment } from "./moment";
+import { animate, fadeIn, flash, fold, pop, slideIn, unfold } from "./motion";
 
 export const VIEW_TYPE = "one-line-a-day";
 const PAGE = 60;
@@ -34,6 +36,10 @@ export class TimelineView extends ItemView {
 	private zoomEl!: HTMLElement;
 	private limit = PAGE;
 	private editing = false;
+	private expanded = new Set<string>();
+	private shown = new Map<string, Day>();
+	private shownRate: { date: string; percent: number } | null = null;
+	private habitsEl!: HTMLElement;
 	private saved: Record<Slot, string> = { morning: "", evening: "" };
 	private inputs!: Record<Slot, HTMLInputElement>;
 	private dateEl!: HTMLElement;
@@ -69,7 +75,18 @@ export class TimelineView extends ItemView {
 		this.listEl = root.createDiv({ cls: "old-timeline" });
 
 		this.register(this.plugin.store.subscribe(() => this.refresh()));
-		this.registerInterval(window.setInterval(() => this.rollOver(), 60_000));
+		const refreshSoon = debounce(() => this.refresh(), 200, true);
+		this.registerEvent(
+			this.app.metadataCache.on("changed", (file) => {
+				if (isHabitNote(this.app, file.path)) refreshSoon();
+			})
+		);
+		this.registerInterval(
+			window.setInterval(() => {
+				this.rollOver();
+				this.renderHabits();
+			}, 60_000)
+		);
 		this.registerDomEvent(document, "visibilitychange", () => {
 			if (document.hidden) this.flush();
 			else this.rollOver();
@@ -84,8 +101,27 @@ export class TimelineView extends ItemView {
 
 	refresh() {
 		this.syncComposer();
+		this.renderHabits();
 		this.renderMemories();
-		if (!this.editing) this.renderTimeline();
+		if (!this.editing) {
+			this.renderTimeline();
+			this.animateChanges();
+		}
+	}
+
+	private animateChanges() {
+		const days = this.plugin.store.all();
+		if (this.shown.size) {
+			for (const row of this.listEl.findAll(".old-day")) {
+				const day = days.find((d) => d.date === row.dataset.date);
+				const before = this.shown.get(row.dataset.date ?? "");
+				if (!day) continue;
+				if (day.morning !== (before?.morning ?? "") || day.evening !== (before?.evening ?? "")) flash(row);
+				const star = row.find(".old-star");
+				if (day.highlight && !before?.highlight && star) pop(star);
+			}
+		}
+		this.shown = new Map(days.map((day) => [day.date, day]));
 	}
 
 	private buildComposer(root: HTMLElement) {
@@ -112,6 +148,7 @@ export class TimelineView extends ItemView {
 			});
 			this.inputs[slot] = input;
 		}
+		this.habitsEl = el.createDiv();
 	}
 
 	private buildFilters(root: HTMLElement) {
@@ -121,6 +158,7 @@ export class TimelineView extends ItemView {
 			this.zoom = zoom;
 			this.limit = PAGE;
 			this.renderTimeline();
+			fadeIn(this.listEl);
 		});
 		this.searchEl = el.createEl("input", { type: "search", placeholder: "Search or #tag" });
 		this.searchEl.addEventListener("input", () => this.setFilter({ query: this.searchEl.value }));
@@ -143,6 +181,7 @@ export class TimelineView extends ItemView {
 		Object.assign(this.filter, change);
 		this.limit = PAGE;
 		this.renderTimeline();
+		if (change.mode) fadeIn(this.listEl);
 	}
 
 	private rollOver() {
@@ -157,11 +196,15 @@ export class TimelineView extends ItemView {
 		const today = this.plugin.today();
 		if (date > today) return;
 		this.flush();
+		const direction = Math.sign(date.localeCompare(this.date));
 		this.date = date;
 		this.followsToday = date === today;
 		this.saved = this.stored();
 		for (const slot of SLOTS) this.inputs[slot].value = this.saved[slot];
 		this.refresh();
+		if (direction) {
+			for (const el of [this.dateEl, this.habitsEl, ...SLOTS.map((slot) => this.inputs[slot])]) slideIn(el, direction * 12);
+		}
 	}
 
 	private stored(): Record<Slot, string> {
@@ -195,6 +238,90 @@ export class TimelineView extends ItemView {
 			if (dirty || input === input.ownerDocument.activeElement) continue;
 			this.saved[slot] = stored[slot];
 			input.value = stored[slot];
+		}
+	}
+
+	private renderHabits() {
+		this.habitsEl.empty();
+		let percent = this.plugin.store.get(this.date)?.habits ?? null;
+		let count = "";
+		if (this.date === moment().format(KEY)) {
+			const radar = readHabitRadar(this.app);
+			const today = radar && completionFor(radar.habits, this.date, radar.breaks, this.plugin.settings.partials);
+			if (today?.scheduled) {
+				percent = today.percent;
+				count = ` (${today.completed} of ${today.scheduled}${today.partial ? `, ${today.partial} partly` : ""})`;
+			}
+		}
+		if (percent === null) return;
+		const row = this.habitsEl.createDiv({ cls: "old-today-habits" });
+		this.habitToggle(row, this.date, `Habits ${percent}%${count}`);
+		const bar = row.createDiv({ cls: "old-bar" }).createDiv();
+		bar.style.width = `${percent}%`;
+		const before = this.shownRate?.date === this.date ? this.shownRate.percent : 0;
+		if (before !== percent) animate(bar, [{ width: `${before}%` }, { width: `${percent}%` }], 400);
+		this.shownRate = { date: this.date, percent };
+		if (this.expanded.has(this.date)) this.renderHabitList(row, this.date, percent);
+	}
+
+	private habitToggle(parent: HTMLElement, date: string, text: string) {
+		const open = this.expanded.has(date);
+		const button = parent.createEl("button", {
+			cls: "old-habits",
+			attr: { "aria-expanded": String(open), "aria-label": open ? "Hide habits" : "Show habits" },
+		});
+		button.createSpan({ text });
+		setIcon(button.createSpan({ cls: "old-chevron" }), open ? "chevron-up" : "chevron-down");
+		button.addEventListener("click", () => {
+			this.toggleHabits(date);
+		});
+	}
+
+	private async toggleHabits(date: string) {
+		const lists = () => this.contentEl.findAll(`.old-habit-list[data-date="${date}"]`);
+		const opening = !this.expanded.has(date);
+		if (opening) this.expanded.add(date);
+		else {
+			await Promise.all(lists().map(fold));
+			this.expanded.delete(date);
+		}
+		this.renderHabits();
+		if (!this.editing) this.renderTimeline();
+		if (opening) lists().forEach(unfold);
+	}
+
+	private renderHabitList(parent: HTMLElement, date: string, percent: number) {
+		const el = parent.createDiv({ cls: "old-habit-list", attr: { "data-date": date } });
+		const note = (text: string) => el.createDiv({ cls: "old-note", text });
+		const radar = readHabitRadar(this.app);
+		const isToday = date === moment().format(KEY);
+		const day = isToday ? undefined : this.plugin.store.get(date);
+		const completed = day?.completedHabits ?? null;
+		const partial = day?.partialHabits ?? null;
+		if (!radar && !completed && !partial) {
+			note("Turn on Habit Radar to see each habit.");
+			return;
+		}
+		const habits = mergeSaved(
+			completed,
+			partial,
+			radar ? habitsFor(radar.habits, date, radar.breaks, this.plugin.settings.partials) : []
+		);
+		if (percent > 0 && !habits.some((habit) => habit.done || habit.parts)) {
+			note("Habit Radar no longer has the details for this day.");
+			return;
+		}
+		for (const { name, icon, done, parts } of habits) {
+			const label = done ? "Completed" : parts ? "Partly completed" : "Not completed";
+			const item = el.createDiv({ cls: "old-habit", attr: { "aria-label": label } });
+			item.toggleClass("is-partial", !!parts);
+			item.toggleClass("is-done", done);
+			setIcon(item.createSpan({ cls: "old-icon" }), done ? "circle-check" : parts ? "contrast" : "circle");
+			item.createSpan({ text: [icon, name, parts?.join("/")].filter(Boolean).join(" ") });
+		}
+		if (!radar) note("Turn on Habit Radar to see the habits you missed.");
+		else if (percentDone(habits) !== percent) {
+			note(`Your habits or their history have changed since ${percent}% was recorded.`);
 		}
 	}
 
@@ -298,13 +425,13 @@ export class TimelineView extends ItemView {
 		const row = this.listEl.createDiv({ cls: "old-day", attr: { "data-date": day.date } });
 		row.toggleClass("is-highlight", day.highlight);
 		const date = moment(day.date, KEY);
-		const stamp = row.createEl("a", { cls: "old-stamp", attr: { "aria-label": "Open daily note" } });
+		const side = row.createDiv({ cls: "old-side" });
+		const stamp = side.createEl("a", { cls: "old-stamp", attr: { "aria-label": "Open daily note" } });
 		stamp.createDiv({ cls: "old-num", text: date.format("D") });
 		stamp.createDiv({ cls: "old-weekday", text: date.format("ddd") });
-		if (day.habits !== null) {
-			stamp.createDiv({ cls: "old-habits", text: `${day.habits}%`, attr: { "aria-label": "Habits completed" } });
-		}
 		stamp.addEventListener("click", (e) => this.openNote(day, e));
+
+		if (day.habits !== null) this.habitToggle(side, day.date, `${day.habits}%`);
 
 		const lines = row.createDiv({ cls: "old-lines" });
 		const { mode } = this.filter;
@@ -312,6 +439,7 @@ export class TimelineView extends ItemView {
 			const hidden = (mode === "morning" || mode === "evening") && mode !== slot;
 			if (day[slot] && !hidden) this.renderLine(lines, day, slot, true);
 		}
+		if (day.habits !== null && this.expanded.has(day.date)) this.renderHabitList(lines, day.date, day.habits);
 
 		const star = this.iconButton(row, "star", day.highlight ? "Remove highlight" : "Highlight day", () =>
 			this.plugin.attempt(() => this.plugin.store.setHighlight(day.date, !day.highlight))

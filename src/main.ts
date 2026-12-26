@@ -41,6 +41,11 @@ export default class OneLinePlugin extends Plugin {
 		await this.habits.retry();
 	}
 
+	async onExternalSettingsChange() {
+		Object.assign(this.settings, await this.loadData());
+		this.store.rebuild();
+	}
+
 	saveLine(date: string, slot: Slot, text: string): Promise<boolean> {
 		return this.attempt(() => this.store.setLine(date, slot, text));
 	}

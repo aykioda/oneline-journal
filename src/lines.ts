@@ -8,6 +8,8 @@ export interface Day {
 	evening: string;
 	highlight: boolean;
 	habits: number | null;
+	completedHabits: string[] | null;
+	partialHabits: string[] | null;
 }
 
 export interface Filter {
