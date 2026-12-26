@@ -18,7 +18,7 @@ habit-completion: 80
 
 ## Habit Radar
 
-If [Habit Radar](https://github.com/aykioda/habit-radar) is enabled, each day's completion rate (habits completed out of habits scheduled) is saved to that day's note as `habit-completion` once the day is over. It matches the "Daily completion" ring on the Habit Radar dashboard.
+If [Habit Radar](https://github.com/aykioda/habit-radar) is enabled, each day's completion rate (habits completed out of habits scheduled) is saved to that day's note as `habit-completion` once the day is over. It matches the "Daily completion" ring on the Habit Radar dashboard: the numbers come from Habit Radar's `getDailyCompletion` API, so changes to how Habit Radar stores habits don't affect it. With older Habit Radar versions that have no API, the rate is worked out from the habit notes instead.
 
 - If Obsidian was closed at midnight, missed days are filled in the next time it opens, up to 30 days back.
 - Yesterday's rate can still go up during today, in case check-ins sync late from another device.
