@@ -52,6 +52,25 @@ function parseDays(value: unknown): number[] {
 	return days.length ? days : EVERY_DAY;
 }
 
+// Habit Radar writes each sub-habit as one line: "Read | 07:30 | weekdays | term | cue: … | #id".
+// Older notes use "Read @07:30 [weekdays]" strings or { days, mode } objects.
+export function subHabitSchedule(item: unknown): { days: unknown; mode: string } {
+	if (typeof item === "string" && /(^|[^\\])\|/.test(item)) {
+		let days: unknown;
+		let mode = "";
+		for (const part of item.split(/\s*(?<!\\)\|\s*/).slice(1)) {
+			if (/^(term|break)$/i.test(part)) mode = part.toLowerCase();
+			else if (/^#\S+$/.test(part) || /^(cue|2min|tap|after):/i.test(part)) continue;
+			else if (/^(any|chain|\d{1,2}:\d{2}(\s*-\s*\d{1,2}:\d{2})?)$/i.test(part)) continue;
+			else if (part) days = part;
+		}
+		return { days, mode };
+	}
+	if (typeof item === "string") return { days: item.match(/\[(weekdays|weekends)]\s*$/i)?.[1], mode: "" };
+	const object = (item ?? {}) as Frontmatter;
+	return { days: object.days, mode: String(object.mode ?? "") };
+}
+
 function countDue(fm: Frontmatter, date: string, breaks: Breaks): number {
 	const weekday = moment(date, KEY).day();
 	const target = fm.target == null ? EVERY_DAY : [fm.target].flat().map(Number);
@@ -60,9 +79,9 @@ function countDue(fm: Frontmatter, date: string, breaks: Breaks): number {
 	const onBreak = breaks.dates.has(date) || breaks.ranges.some(([from, to]) => date >= from && date <= to);
 	const inactive = onBreak ? "term" : "break";
 	const subHabits: unknown[] = Array.isArray(fm.subHabits) && fm.subHabits.length ? fm.subHabits : [""];
-	return subHabits.filter((item: any) => {
-		const days = typeof item === "string" ? item.match(/\[(weekdays|weekends)]\s*$/i)?.[1] : item?.days;
-		return parseDays(days).includes(weekday) && item?.mode !== inactive;
+	return subHabits.filter((item) => {
+		const { days, mode } = subHabitSchedule(item);
+		return parseDays(days).includes(weekday) && mode !== inactive;
 	}).length;
 }
 

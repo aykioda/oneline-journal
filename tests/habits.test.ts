@@ -19,6 +19,10 @@ test.each([
 	[{ days: "Mon, Wed" }, 1, 0],
 	[{ days: [6] }, 0, 1],
 	["x [weekends]", 0, 1],
+	["Read | 07:30 | weekdays | cue: after coffee | #slot-a", 1, 0],
+	["Walk | chain | Sat | after: habits/Gym.md::c | #b", 0, 1],
+	["Mon | any | #c", 1, 1],
+	["Note \\| weekends | 2min: Mon | #d", 1, 1],
 ])("respects sub-habit days %j", (sub, monday, saturday) => {
 	expect(completionFor([{ subHabits: [sub] }], "2026-03-02", none).scheduled).toBe(monday);
 	expect(completionFor([{ subHabits: [sub] }], "2026-03-07", none).scheduled).toBe(saturday);
@@ -86,4 +90,16 @@ test("records from the last recorded day up to yesterday", () => {
 	expect(datesToRecord("2026-03-02", "2026-03-01")).toEqual(["2026-03-01"]);
 	expect(datesToRecord("2026-03-02", "2026-02-26")).toEqual(["2026-02-27", "2026-02-28", "2026-03-01"]);
 	expect(datesToRecord("2026-03-02", "2020-01-01")).toHaveLength(30);
+});
+
+test("reads term and break from one-line sub-habits", () => {
+	const habits = [{ subHabits: ["a | term | #1"] }, { subHabits: ["b | 07:00-08:00 | break | #2"] }];
+	const breaks = parseBreaks("2026-03-02", []);
+	expect(completionFor(habits, "2026-03-02", breaks).scheduled).toBe(1);
+	expect(completionFor(habits, "2026-03-03", breaks).scheduled).toBe(1);
+});
+
+test("counts only the one-line sub-habits due that day", () => {
+	const habit = { title: "Read", subHabits: ["a | #1", "b | weekends | #2", "c | Mon | #3"], timesTodayDate: "2026-03-02", slotsDoneToday: ["1"] };
+	expect(habitsFor([habit], "2026-03-02", none)[0].parts).toEqual([1, 2]);
 });
