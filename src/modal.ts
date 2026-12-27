@@ -1,4 +1,5 @@
 import { Modal, setIcon } from "obsidian";
+import { createField } from "./field";
 import type OneLinePlugin from "./main";
 import { moment } from "./moment";
 import type { Slot } from "./lines";
@@ -15,8 +16,8 @@ export class LineModal extends Modal {
 		this.titleEl.setText(`${label} · ${moment(date).format("ddd, D MMM")}`);
 		const row = this.contentEl.createDiv({ cls: `old-field old-${this.slot}` });
 		setIcon(row.createSpan({ cls: "old-icon" }), icon);
-		const input = row.createEl("input", { type: "text", placeholder: prompt });
-		input.value = this.plugin.store.get(date)?.[this.slot] ?? "";
+		const value = this.plugin.store.get(date)?.[this.slot] ?? "";
+		const input = createField(row, { placeholder: prompt, label, value });
 		input.addEventListener("keydown", async (e) => {
 			if (e.key !== "Enter" || e.isComposing) return;
 			e.preventDefault();

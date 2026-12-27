@@ -23,6 +23,10 @@ partial-habits:
 - **On this day** shows your lines from the same date in earlier years.
 - **Filter** by morning, evening, highlights, text or `#tag`.
 
+On a phone, swipe the top card left or right to change the day, and pinch the timeline to move between days, months and years. In the years view, tap a month to open it. Next to the song field, a button pastes the link from your clipboard.
+
+Animations are off if your device is set to reduce motion.
+
 ## Song of the day
 
 Paste a YouTube Music, YouTube, Spotify or Apple Music link into the third field on the timeline page, or use the "Add song of the day" command. The title appears in the timeline and opens the song when clicked.
